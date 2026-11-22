@@ -1,68 +1,63 @@
-AI620 – Data Engineering Assignment 1 
-Student Name: Abdullah Qureshi
-Student ID: 25280074
+# AI Labor Market Data Pipeline
 
-#                       AI Labor Market Data Pipeline
+An Extract → Load → Transform → Analyze (ELTA) pipeline that combines three very different data sources to study the AI job market: which skills are in demand, how salaries are distributed, and how public interest in AI roles is changing.
 
-This Assignment implements a complete Extract–Load–Transform–Analyze (ELTA) data pipeline focused on analyzing trends in the AI labor market.
+![Pipeline diagram](diagrams/PipeLine_Diagram.png)
 
-The pipeline integrates multiple data sources to study:
--AI job demand
--AI skill requirements
--Salary patterns
--Public interest in AI-related roles
+## Data sources
 
+| Source | Type | What it provides |
+|---|---|---|
+| Kaggle AI jobs dataset | Structured (CSV) | Job titles, salaries (USD), required AI skills |
+| Google Trends (`pytrends`) | Time series | Normalised search interest (0–100) for AI-job keywords |
+| NewsAPI | Semi-structured / text | AI-related news articles with title, description, content and metadata |
 
-# Data Sources
-The project integrates three heterogeneous data sources:
-Kaggle AI Jobs Dataset (Structured Data)
-Google Trends (Time-Series)
-NewsAPI Articles ( Text Data)
+## Pipeline
 
+```
+extract/                       run_pipeline.py                    transform/clean_transform.py      notebooks/analysis.ipynb
+  load_kaggle.py      ─┐
+  extract_trends.py    ├──► raw data ──► data/processed/ (CSV + JSON) ──► data/cleaned/ ──► visual analysis
+  extract_newsapi.py  ─┘
+```
 
-# SETUP INSTRUCTION
-# 1: clone my github repo :
-git clone https://github.com/engrAbdullahQureshi/AI620_Assignment1.git 
-cd AI620_Assignment1
+1. **Extract & load** (`run_pipeline.py`): pulls all three sources and stores each in both CSV and JSON
+2. **Transform & clean** (`transform/clean_transform.py`): missing values, duplicates, date standardisation
+3. **Analyze** (`notebooks/analysis.ipynb`): skill demand, salary distribution, interest over time, top news sources
 
+## Design decisions
 
-# 2: create virtual environment 
+**Two storage formats.** CSV for quick tabular analysis and inspection; JSON (records/lines) to preserve nested, semi-structured content such as articles, and for feeding APIs or downstream models.
+
+**Missing values: fill, don't drop.** `ai_keywords` and `ai_skills` were missing in 3,377 job records. Dropping them would have discarded a large part of the dataset, so they are labelled `"Not Specified"`. News articles missing an author or description are kept with `"Unknown"` / `"No Description"`: the article is still valid.
+
+**Outliers kept on purpose.** Very high AI salaries can reflect real market conditions, so they were not removed without a domain reason; removing them would bias salary analysis.
+
+**Duplicates & formats.** Every dataset is checked with `duplicated()` and de-duplicated; date fields are converted with `pd.to_datetime()`.
+
+**Extraction challenges.** Google Trends rate-limits large keyword batches, so requests are limited to 5 keywords per call. NewsAPI was chosen over Reddit, which required extra API approval.
+
+## Findings
+
+- Google Trends shows interest in AI and ML jobs rising rapidly over time
+- Deep learning is the most requested skill in the job postings, followed by NLP, ML and MLOps
+- A small set of major international outlets produce most AI-related news coverage
+
+**Limitations / next steps:** compare against national employment statistics for context; add statistical tests and regression for technical audiences, and a simpler executive dashboard for business audiences.
+
+## Tech
+
+Python, Pandas, pytrends, NewsAPI, Matplotlib, Seaborn, Jupyter
+
+## Run
+
+```bash
 python -m venv venv
-venv\Scripts\activate
-
-
-# 3: Install Dependency 
+source venv/bin/activate          # Windows: venv\Scripts\activate
 pip install -r requirements.txt
+echo "NEWSAPI_KEY=your_key_here" > .env   # free key from newsapi.org
 
-
-# 4: create .env file in root folder then save my: 
- NEWSAPI_KEY= your news api key (go newsapi, signup and copy your key)
-
-
-# 5: To run pipeline :
-python run_pipeline.py
-It will handle:
-EXTRACT -> LOAD -> STORE (Processed Data)
-
-
-# 6: then run tranform/clean_transform.py
-python transform/clean_transform.py
-
-
-# 7: For Exploratory Data Analysis, run analysis notbook notebooks/analysis.py
-Open the notebook:
-notebooks/analysis.ipynb
-Run all cells inside Jupyter or VS Code.
-
-
-# 8: "Assignment Documentation"  (QUESTIONS & ANSWERS)
-FOR Part 1 & Part 2 written answers:
-go to docs/answers.md
-
-There is also a report.pdf which contains executive summary of our assignment
-
-
-# 9: for the run_pipleine architecture diagram , 
-go to diagrams/PipeLine_Diagram.png
-
-
+python run_pipeline.py                    # extract + load
+python transform/clean_transform.py       # clean
+jupyter notebook notebooks/analysis.ipynb # analyze
+```
